@@ -1,0 +1,245 @@
+const PRODUCTS = [
+  { id: 'tomato', name: 'Farm Tomatoes', gu: 'ખેતરના ટામેટાં', category: 'Vegetables', emoji: '🍅', price: 32, unit: '500 g', badge: 'FARM FRESH' },
+  { id: 'spinach', name: 'Fresh Spinach', gu: 'તાજી પાલક', category: 'Vegetables', emoji: '🥬', price: 25, unit: '1 bunch', badge: 'PICKED TODAY' },
+  { id: 'banana', name: 'Robusta Bananas', gu: 'રોબસ્ટા કેળાં', category: 'Fruits', emoji: '🍌', price: 48, unit: '6 pieces', badge: 'SWEET & RIPE' },
+  { id: 'orange', name: 'Juicy Oranges', gu: 'રસદાર સંતરાં', category: 'Fruits', emoji: '🍊', price: 65, unit: '500 g', badge: 'SEASONAL' },
+  { id: 'milk', name: 'Full Cream Milk', gu: 'ફુલ ક્રીમ દૂધ', category: 'Dairy', emoji: '🥛', price: 34, unit: '500 ml', badge: 'FRESH DAILY' },
+  { id: 'paneer', name: 'Fresh Paneer', gu: 'તાજું પનીર', category: 'Dairy', emoji: '🧀', price: 92, unit: '200 g', badge: 'MADE FRESH' },
+  { id: 'rice', name: 'Everyday Rice', gu: 'રોજિંદા ચોખા', category: 'Pantry', emoji: '🍚', price: 76, unit: '1 kg', badge: 'STORE PICK' },
+  { id: 'oil', name: 'Groundnut Oil', gu: 'મગફળીનું તેલ', category: 'Pantry', emoji: '🫙', price: 148, unit: '1 litre', badge: 'KITCHEN BASIC' }
+];
+const CATEGORIES = ['All', 'Fruits', 'Vegetables', 'Dairy', 'Pantry'];
+const STORE_KEY = 'jai-ambe-store-v1';
+const defaults = { cart: {}, orders: [], adminPin: '', logo: '', qr: '', storeName: 'Jai Ambe' };
+let state = loadState();
+let activeCategory = 'All';
+let adminTab = 'Orders';
+let locationLink = '';
+
+function loadState() {
+  try {
+    return { ...defaults, ...JSON.parse(localStorage.getItem(STORE_KEY) || '{}') };
+  } catch (error) {
+    console.error('Could not load saved store data', error);
+    return { ...defaults };
+  }
+}
+function saveState() {
+  localStorage.setItem(STORE_KEY, JSON.stringify(state));
+}
+function money(value) { return `₹${Number(value).toLocaleString('en-IN')}`; }
+function product(id) { return PRODUCTS.find((item) => item.id === id); }
+function cartCount() { return Object.values(state.cart).reduce((sum, qty) => sum + qty, 0); }
+function cartTotal() {
+  return Object.entries(state.cart).reduce((sum, [id, qty]) => sum + (product(id)?.price || 0) * qty, 0);
+}
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}
+function toast(message) {
+  const element = document.querySelector('#toast');
+  element.textContent = message;
+  element.classList.add('visible');
+  window.setTimeout(() => element.classList.remove('visible'), 2200);
+}
+function renderBrand() {
+  document.querySelector('#store-name').textContent = state.storeName;
+  document.querySelector('#brand-icon').innerHTML = state.logo ? `<img src="${state.logo}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : 'જ';
+}
+function renderCategories() {
+  document.querySelector('#categories').innerHTML = CATEGORIES.map((category) =>
+    `<button class="category-button ${activeCategory === category ? 'active' : ''}" data-category="${category}">${category}${category === 'All' ? ' · બધા' : ''}</button>`
+  ).join('');
+}
+function renderProducts() {
+  const query = document.querySelector('#search-input').value.trim().toLowerCase();
+  const filtered = PRODUCTS.filter((item) =>
+    (activeCategory === 'All' || item.category === activeCategory) &&
+    (!query || `${item.name} ${item.gu} ${item.category}`.toLowerCase().includes(query))
+  );
+  document.querySelector('#product-grid').innerHTML = filtered.length ? filtered.map((item) => `
+    <article class="product-card">
+      <div class="product-image"><span class="product-badge">${item.badge}</span>${item.emoji}</div>
+      <div class="product-info"><div><h3>${item.name}</h3><p>${item.gu} · ${item.unit}</p></div><span class="price">${money(item.price)}</span></div>
+      <button class="add-button" data-add="${item.id}">Add to cart · કાર્ટમાં ઉમેરો</button>
+    </article>`).join('') : '<div class="empty-state">No groceries found · કોઈ વસ્તુ મળી નથી</div>';
+}
+function openDrawer(content) {
+  document.querySelector('#drawer-content').innerHTML = content;
+  document.querySelector('#overlay').hidden = false;
+}
+function closeDrawer() {
+  document.querySelector('#overlay').hidden = true;
+  document.querySelector('#drawer-content').innerHTML = '';
+}
+function renderCart() {
+  const lines = Object.entries(state.cart).filter(([, qty]) => qty > 0).map(([id, qty]) => {
+    const item = product(id);
+    return `<div class="cart-line"><span class="cart-emoji">${item.emoji}</span><span><strong>${item.name}</strong><small>${item.gu} · ${money(item.price)}</small></span><span class="quantity"><button data-qty="${id}" data-delta="-1" aria-label="Remove one">−</button>${qty}<button data-qty="${id}" data-delta="1" aria-label="Add one">+</button></span></div>`;
+  }).join('');
+  openDrawer(`<span class="eyebrow">YOUR BASKET · તમારી થેલી</span><h2 id="drawer-title">Your cart</h2><p class="drawer-subtitle">તમારી પસંદગીની વસ્તુઓ.</p>${lines || '<p class="empty-state">Your cart is waiting for something fresh.<br>તમારી થેલી ખાલી છે.</p>'}${lines ? `<div class="total-row"><span>Total · કુલ</span><span>${money(cartTotal())}</span></div><button class="full-button" id="checkout-start">Continue to checkout · આગળ વધો</button>` : '<button class="full-button" id="continue-shopping">Continue shopping · ખરીદી ચાલુ રાખો</button>'}`);
+}
+function renderCheckout() {
+  const qr = state.qr ? `<img class="qr-preview" src="${state.qr}" alt="Store UPI QR code">` : '';
+  openDrawer(`<span class="eyebrow">DELIVERY DETAILS · ડિલિવરીની વિગતો</span><h2 id="drawer-title">Checkout</h2><p class="drawer-subtitle">Where should we bring your groceries? · સામાન ક્યાં પહોંચાડવો?</p>
+    <form id="checkout-form">
+      <label for="customer-name">Your name · તમારું નામ</label><input class="field" id="customer-name" name="name" required maxlength="80" autocomplete="name">
+      <label for="customer-phone">Phone number · ફોન નંબર</label><input class="field" id="customer-phone" name="phone" required inputmode="tel" maxlength="20" autocomplete="tel">
+      <label for="customer-address">Delivery address · ડિલિવરીનું સરનામું</label><textarea class="field" id="customer-address" name="address" required maxlength="300" autocomplete="street-address"></textarea>
+      <button class="secondary-button" type="button" id="share-location">Use my current location · મારું સ્થળ ઉમેરો</button><p class="hint" id="location-status">${locationLink ? 'Location attached · સ્થળ ઉમેર્યું' : 'Location is optional and only shared with your order. · સ્થળ ઉમેરવું વૈકલ્પિક છે.'}</p>
+      <label for="payment-method">Payment method · ચુકવણીની રીત</label><select class="field" id="payment-method" name="payment"><option value="Cash on delivery">Cash on delivery · ઘરે રોકડ</option><option value="UPI on delivery">UPI at delivery · ડિલિવરી વખતે UPI</option></select>${qr}
+      <div class="total-row"><span>Total · કુલ</span><span>${money(cartTotal())}</span></div><button class="full-button" type="submit">Place order · ઓર્ડર આપો</button>
+    </form>`);
+}
+function renderSuccess() {
+  openDrawer(`<span class="eyebrow">ORDER RECEIVED · ઓર્ડર મળ્યો</span><h2 id="drawer-title">Thank you!</h2><div class="success-mark">✓</div><p class="success-message">Thank you for your order, and visit again.<br>તમારા ઓર્ડર બદલ આભાર, ફરીથી પધારજો.</p><p class="success-message"><strong>જય સ્વામિનારાયણ · જય અંબે</strong></p><button class="full-button" id="success-done">Back to store · દુકાને પાછા જાઓ</button>`);
+}
+function adminLogin() {
+  const firstUse = !state.adminPin;
+  openDrawer(`<span class="eyebrow">STORE TEAM · દુકાન સંચાલન</span><h2 id="drawer-title">${firstUse ? 'Set admin password' : 'Admin sign in'}</h2><p class="drawer-subtitle">${firstUse ? 'Create a password for this device. · આ ઉપકરણ માટે પાસવર્ડ બનાવો.' : 'દુકાનના સંચાલન માટે પ્રવેશ કરો.'}</p><form id="admin-login-form"><label for="admin-pin">Admin password · એડમિન પાસવર્ડ</label><input class="field" type="password" inputmode="text" id="admin-pin" ${firstUse ? 'minlength="4" autocomplete="new-password"' : 'autocomplete="current-password"'} required><button class="full-button" type="submit">${firstUse ? 'Set password · પાસવર્ડ બનાવો' : 'Sign in · પ્રવેશ કરો'}</button></form>`);
+}
+function renderAdmin() {
+  const tabButtons = ['Orders', 'Settings'].map((tab) =>
+    `<button class="${adminTab === tab ? 'active' : ''}" data-admin-tab="${tab}">${tab === 'Orders' ? 'Orders · ઓર્ડર' : 'Settings · સેટિંગ'}</button>`
+  ).join('');
+  const body = adminTab === 'Orders' ? renderOrders() : renderSettings();
+  openDrawer(`<span class="eyebrow">PRIVATE STORE PANEL · ખાનગી સંચાલન</span><h2 id="drawer-title">Store admin</h2><p class="drawer-subtitle">Visible only after admin sign-in · એડમિન પ્રવેશ પછી જ દેખાય</p><nav class="admin-nav">${tabButtons}</nav>${body}<button class="secondary-button" id="admin-signout">Sign out · બહાર નીકળો</button>`);
+}
+function renderOrders() {
+  if (!state.orders.length) return '<p class="empty-state">No orders yet · હજી કોઈ ઓર્ડર નથી</p>';
+  return state.orders.map((order) => `<article class="order-card"><strong>${escapeHtml(order.name)} · ${money(order.total)}</strong><p>${escapeHtml(order.phone)}<br>${escapeHtml(order.address)}</p><p>${order.items.map((line) => `${line.qty} × ${escapeHtml(line.name)}`).join('<br>')}<br>Payment: ${escapeHtml(order.payment)} · ${escapeHtml(new Date(order.createdAt).toLocaleString())}</p>${order.location ? `<a class="location-link" target="_blank" rel="noopener noreferrer" href="${escapeHtml(order.location)}">Open customer location · ગ્રાહકનું સ્થળ જુઓ ↗</a>` : '<p class="hint">No location shared · સ્થળ ઉમેર્યું નથી</p>'}</article>`).join('');
+}
+function renderSettings() {
+  return `<form id="settings-form">
+    <label for="store-name-setting">Store name · દુકાનનું નામ</label><input class="field" id="store-name-setting" value="${escapeHtml(state.storeName)}" maxlength="40">
+    <label for="logo-upload">Store logo · દુકાનનો લોગો</label><input class="field" type="file" id="logo-upload" accept="image/*"><p class="hint">Choose a square image for best results. · ચોરસ ફોટો પસંદ કરો.</p>
+    <label for="qr-upload">UPI QR code · UPI ક્યુઆર કોડ</label><input class="field" type="file" id="qr-upload" accept="image/*"><p class="hint">Shown to customers at checkout. · ચેકઆઉટ વખતે ગ્રાહકને દેખાશે.</p>
+    <label for="new-admin-pin">Change admin password · એડમિન પાસવર્ડ બદલો</label><input class="field" type="password" id="new-admin-pin" minlength="4" maxlength="64" autocomplete="new-password" placeholder="At least 4 characters">
+    <button class="full-button" type="submit">Save settings · સેટિંગ સાચવો</button>
+  </form><p class="hint">This demo stores settings and orders on this device only. · આ ડેમોમાં સેટિંગ અને ઓર્ડર ફક્ત આ ઉપકરણમાં સાચવાય છે.</p>`;
+}
+function readImage(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve('');
+    if (file.size > 1024 * 1024) return reject(new Error('Please choose an image smaller than 1 MB.'));
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Could not read the selected image.'));
+    reader.readAsDataURL(file);
+  });
+}
+function captureLocation() {
+  if (!navigator.geolocation) {
+    document.querySelector('#location-status').textContent = 'Location is not available in this app. · આ એપમાં સ્થળ ઉપલબ્ધ નથી.';
+    return;
+  }
+  document.querySelector('#location-status').textContent = 'Requesting location permission… · સ્થળની પરવાનગી માંગી રહ્યા છીએ…';
+  navigator.geolocation.getCurrentPosition((position) => {
+    const { latitude, longitude } = position.coords;
+    locationLink = `https://maps.google.com/?q=${latitude},${longitude}`;
+    document.querySelector('#location-status').textContent = 'Location attached to this order. · આ ઓર્ડરમાં સ્થળ ઉમેર્યું.';
+  }, (error) => {
+    document.querySelector('#location-status').textContent = error.code === error.PERMISSION_DENIED
+      ? 'Location permission was not granted. · સ્થળની પરવાનગી મળી નથી.'
+      : 'Could not get location. You can still place your order. · સ્થળ મળ્યું નથી, સરનામું આપી ઓર્ડર કરો.';
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+}
+function renderCount() { document.querySelector('#cart-count').textContent = cartCount(); }
+
+renderBrand();
+renderCategories();
+renderProducts();
+renderCount();
+
+document.addEventListener('click', (event) => {
+  const target = event.target;
+  const add = target.closest('[data-add]');
+  const category = target.closest('[data-category]');
+  const quantity = target.closest('[data-qty]');
+  const adminTabButton = target.closest('[data-admin-tab]');
+  if (add) {
+    const id = add.dataset.add;
+    state.cart[id] = (state.cart[id] || 0) + 1;
+    saveState(); renderCount(); toast(`${product(id).name} added · કાર્ટમાં ઉમેર્યું`);
+  }
+  if (category) {
+    activeCategory = category.dataset.category;
+    renderCategories(); renderProducts();
+  }
+  if (quantity) {
+    const id = quantity.dataset.qty;
+    state.cart[id] = (state.cart[id] || 0) + Number(quantity.dataset.delta);
+    if (state.cart[id] <= 0) delete state.cart[id];
+    saveState(); renderCount(); renderCart();
+  }
+  if (adminTabButton) { adminTab = adminTabButton.dataset.adminTab; renderAdmin(); }
+  if (target.closest('#cart-open')) renderCart();
+  if (target.closest('#drawer-close') || target.id === 'overlay') closeDrawer();
+  if (target.closest('#continue-shopping')) closeDrawer();
+  if (target.closest('#checkout-start')) renderCheckout();
+  if (target.closest('#share-location')) captureLocation();
+  if (target.closest('#success-done')) { closeDrawer(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  if (target.closest('#admin-signout')) closeDrawer();
+});
+document.querySelector('#search-input').addEventListener('input', renderProducts);
+document.querySelector('#search-toggle').addEventListener('click', () => {
+  document.querySelector('#search-box').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.querySelector('#search-input').focus({ preventScroll: true });
+});
+document.querySelector('#drawer-content').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  if (form.id === 'admin-login-form') {
+    const enteredPin = form.querySelector('#admin-pin').value;
+    if (!state.adminPin) {
+      state.adminPin = enteredPin;
+      saveState();
+      adminTab = 'Orders';
+      renderAdmin();
+      toast('Admin password created · એડમિન પાસવર્ડ બનાવ્યો');
+      return;
+    }
+    if (enteredPin !== state.adminPin) {
+      toast('Incorrect password · ખોટો પાસવર્ડ'); return;
+    }
+    adminTab = 'Orders'; renderAdmin(); return;
+  }
+  if (form.id === 'checkout-form') {
+    const values = new FormData(form);
+    const order = {
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+      name: String(values.get('name')).trim(), phone: String(values.get('phone')).trim(),
+      address: String(values.get('address')).trim(), payment: String(values.get('payment')),
+      location: locationLink, total: cartTotal(), createdAt: new Date().toISOString(),
+      items: Object.entries(state.cart).map(([id, qty]) => ({ ...product(id), qty }))
+    };
+    state.orders.unshift(order);
+    state.cart = {};
+    locationLink = '';
+    saveState(); renderCount(); renderSuccess(); return;
+  }
+  if (form.id === 'settings-form') {
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      const logo = await readImage(form.querySelector('#logo-upload').files[0]);
+      const qr = await readImage(form.querySelector('#qr-upload').files[0]);
+      const newPin = form.querySelector('#new-admin-pin').value;
+      state.storeName = form.querySelector('#store-name-setting').value.trim() || defaults.storeName;
+      if (logo) state.logo = logo;
+      if (qr) state.qr = qr;
+      if (newPin) state.adminPin = newPin;
+      saveState(); renderBrand(); renderAdmin(); toast('Settings saved · સેટિંગ સાચવ્યું');
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      submit.disabled = false;
+    }
+  }
+});
+
+let pressTimer;
+const brand = document.querySelector('#brand-mark');
+brand.addEventListener('pointerdown', () => { pressTimer = window.setTimeout(adminLogin, 1200); });
+for (const name of ['pointerup', 'pointerleave', 'pointercancel']) brand.addEventListener(name, () => window.clearTimeout(pressTimer));
+brand.addEventListener('contextmenu', (event) => event.preventDefault());

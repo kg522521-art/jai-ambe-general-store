@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#123f32">
+    <meta name="description" content="Shop everyday groceries from Jai Ambe General Store.">
+    <title>Jai Ambe General Store</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <button class="brand" id="brand-mark" aria-label="Jai Ambe General Store home">
+        <span class="brand-icon" id="brand-icon">જ</span>
+        <span><strong id="store-name">Jai Ambe</strong><small>GENERAL STORE · જય અંબે જનરલ સ્ટોર</small></span>
+      </button>
+      <div class="header-actions">
+        <button class="icon-button" id="search-toggle" aria-label="Search products">⌕</button>
+        <button class="cart-button" id="cart-open"><span>Cart · કાર્ટ</span><b id="cart-count">0</b></button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow">FRESH EVERY DAY · દરરોજ તાજું</span>
+          <h1>Good food,<br><em>good days.</em></h1>
+          <p>Your neighborhood store, just a little closer.<br>તમારી નજીકની દુકાન, હવે થોડી વધુ નજીક.</p>
+          <a class="primary-button" href="#shop">Shop groceries <span>→</span></a>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="sun"></div><div class="produce produce-one">🥑</div><div class="produce produce-two">🍊</div>
+          <div class="produce produce-three">🥬</div><div class="produce produce-four">🍅</div>
+          <span class="art-note">Fresh<br>from us</span>
+        </div>
+        <div class="hero-foot"><span>01 — GOOD FOOD, EVERY DAY</span><span>જય સ્વામિનારાયણ · જય અંબે</span></div>
+      </section>
+
+      <section class="shop section-wrap" id="shop">
+        <div class="section-heading">
+          <div><span class="eyebrow">THE DAILY GOOD · રોજિંદી જરૂરિયાત</span><h2>Pick your favourites.</h2><p>પસંદગીની વસ્તુઓ અહીંથી પસંદ કરો.</p></div>
+          <label class="search-box" id="search-box"><span>⌕</span><input id="search-input" type="search" placeholder="Search groceries · શોધો"></label>
+        </div>
+        <nav class="category-list" id="categories" aria-label="Product categories"></nav>
+        <div class="product-grid" id="product-grid"></div>
+      </section>
+
+      <section class="promise section-wrap">
+        <div><span class="promise-icon">✳</span><span><strong>Picked with care</strong><small>કાળજીપૂર્વક પસંદ કરેલું</small></span></div>
+        <div><span class="promise-icon">⌂</span><span><strong>At your doorstep</strong><small>તમારા ઘર સુધી પહોંચાડીએ</small></span></div>
+        <div><span class="promise-icon">♡</span><span><strong>From our family to yours</strong><small>અમારા પરિવાર તરફથી તમારા પરિવારને</small></span></div>
+      </section>
+    </main>
+
+    <footer class="footer"><div class="footer-brand">Jai Ambe General Store</div><p>Thank you, and visit again.<br>જય સ્વામિનારાયણ · જય અંબે</p><span>Made with care in your neighbourhood.</span></footer>
+
+    <div class="overlay" id="overlay" hidden>
+      <section class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+        <button class="close-button" id="drawer-close" aria-label="Close">×</button>
+        <div id="drawer-content"></div>
+      </section>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="./app.js"></script>
+  </body>
+</html>
