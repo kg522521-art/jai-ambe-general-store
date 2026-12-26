@@ -10,7 +10,15 @@ const PRODUCTS = [
 ];
 const CATEGORIES = ['All', 'Fruits', 'Vegetables', 'Dairy', 'Pantry'];
 const STORE_KEY = 'jai-ambe-store-v1';
-const defaults = { cart: {}, orders: [], adminPin: '', logo: '', qr: '', storeName: 'Jai Ambe' };
+const defaults = {
+  cart: {},
+  orders: [],
+  adminPin: '',
+  logo: '',
+  qr: '',
+  storeName: 'Jai Ambe',
+  stock: Object.fromEntries(PRODUCTS.map((item) => [item.id, 20]))
+};
 let state = loadState();
 let activeCategory = 'All';
 let adminTab = 'Orders';
@@ -18,7 +26,12 @@ let locationLink = '';
 
 function loadState() {
   try {
-    return { ...defaults, ...JSON.parse(localStorage.getItem(STORE_KEY) || '{}') };
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+    return {
+      ...defaults,
+      ...saved,
+      stock: { ...defaults.stock, ...saved.stock }
+    };
   } catch (error) {
     console.error('Could not load saved store data', error);
     return { ...defaults };
@@ -59,9 +72,10 @@ function renderProducts() {
   );
   document.querySelector('#product-grid').innerHTML = filtered.length ? filtered.map((item) => `
     <article class="product-card">
-      <div class="product-image"><span class="product-badge">${item.badge}</span>${item.emoji}</div>
+      <div class="product-image"><span class="product-badge">${(state.stock[item.id] || 0) > 0 ? item.badge : 'OUT OF STOCK'}</span>${item.emoji}</div>
       <div class="product-info"><div><h3>${item.name}</h3><p>${item.gu} · ${item.unit}</p></div><span class="price">${money(item.price)}</span></div>
-      <button class="add-button" data-add="${item.id}">Add to cart · કાર્ટમાં ઉમેરો</button>
+      <p class="product-stock">${state.stock[item.id] || 0} available · ઉપલબ્ધ</p>
+      <button class="add-button" data-add="${item.id}" ${(state.stock[item.id] || 0) <= (state.cart[item.id] || 0) ? 'disabled' : ''}>${(state.stock[item.id] || 0) < 1 ? 'Out of stock · સ્ટોક નથી' : (state.stock[item.id] || 0) <= (state.cart[item.id] || 0) ? 'Maximum in cart · કાર્ટમાં મર્યાદા' : 'Add to cart · કાર્ટમાં ઉમેરો'}</button>
     </article>`).join('') : '<div class="empty-state">No groceries found · કોઈ વસ્તુ મળી નથી</div>';
 }
 function openDrawer(content) {
@@ -80,14 +94,19 @@ function renderCart() {
   openDrawer(`<span class="eyebrow">YOUR BASKET · તમારી થેલી</span><h2 id="drawer-title">Your cart</h2><p class="drawer-subtitle">તમારી પસંદગીની વસ્તુઓ.</p>${lines || '<p class="empty-state">Your cart is waiting for something fresh.<br>તમારી થેલી ખાલી છે.</p>'}${lines ? `<div class="total-row"><span>Total · કુલ</span><span>${money(cartTotal())}</span></div><button class="full-button" id="checkout-start">Continue to checkout · આગળ વધો</button>` : '<button class="full-button" id="continue-shopping">Continue shopping · ખરીદી ચાલુ રાખો</button>'}`);
 }
 function renderCheckout() {
-  const qr = state.qr ? `<img class="qr-preview" src="${state.qr}" alt="Store UPI QR code">` : '';
+  const upiOption = state.qr
+    ? '<option value="UPI at delivery">UPI at delivery · ડિલિવરી વખતે UPI</option>'
+    : '<option value="UPI at delivery" disabled>UPI · add QR in admin settings</option>';
+  const qr = state.qr
+    ? `<div id="upi-payment" hidden><p class="hint">Scan the store QR when the order arrives. Payment is confirmed by the store. · ઓર્ડર આવે ત્યારે દુકાનનો QR સ્કેન કરો.</p><img class="qr-preview" src="${state.qr}" alt="Store UPI QR code"></div>`
+    : '';
   openDrawer(`<span class="eyebrow">DELIVERY DETAILS · ડિલિવરીની વિગતો</span><h2 id="drawer-title">Checkout</h2><p class="drawer-subtitle">Where should we bring your groceries? · સામાન ક્યાં પહોંચાડવો?</p>
     <form id="checkout-form">
       <label for="customer-name">Your name · તમારું નામ</label><input class="field" id="customer-name" name="name" required maxlength="80" autocomplete="name">
       <label for="customer-phone">Phone number · ફોન નંબર</label><input class="field" id="customer-phone" name="phone" required inputmode="tel" maxlength="20" autocomplete="tel">
       <label for="customer-address">Delivery address · ડિલિવરીનું સરનામું</label><textarea class="field" id="customer-address" name="address" required maxlength="300" autocomplete="street-address"></textarea>
       <button class="secondary-button" type="button" id="share-location">Use my current location · મારું સ્થળ ઉમેરો</button><p class="hint" id="location-status">${locationLink ? 'Location attached · સ્થળ ઉમેર્યું' : 'Location is optional and only shared with your order. · સ્થળ ઉમેરવું વૈકલ્પિક છે.'}</p>
-      <label for="payment-method">Payment method · ચુકવણીની રીત</label><select class="field" id="payment-method" name="payment"><option value="Cash on delivery">Cash on delivery · ઘરે રોકડ</option><option value="UPI on delivery">UPI at delivery · ડિલિવરી વખતે UPI</option></select>${qr}
+      <label for="payment-method">Payment method · ચુકવણીની રીત</label><select class="field" id="payment-method" name="payment"><option value="Cash on delivery">Cash on delivery · ઘરે રોકડ</option>${upiOption}</select>${qr}
       <div class="total-row"><span>Total · કુલ</span><span>${money(cartTotal())}</span></div><button class="full-button" type="submit">Place order · ઓર્ડર આપો</button>
     </form>`);
 }
@@ -99,11 +118,24 @@ function adminLogin() {
   openDrawer(`<span class="eyebrow">STORE TEAM · દુકાન સંચાલન</span><h2 id="drawer-title">${firstUse ? 'Set admin password' : 'Admin sign in'}</h2><p class="drawer-subtitle">${firstUse ? 'Create a password for this device. · આ ઉપકરણ માટે પાસવર્ડ બનાવો.' : 'દુકાનના સંચાલન માટે પ્રવેશ કરો.'}</p><form id="admin-login-form"><label for="admin-pin">Admin password · એડમિન પાસવર્ડ</label><input class="field" type="password" inputmode="text" id="admin-pin" ${firstUse ? 'minlength="4" autocomplete="new-password"' : 'autocomplete="current-password"'} required><button class="full-button" type="submit">${firstUse ? 'Set password · પાસવર્ડ બનાવો' : 'Sign in · પ્રવેશ કરો'}</button></form>`);
 }
 function renderAdmin() {
-  const tabButtons = ['Orders', 'Settings'].map((tab) =>
-    `<button class="${adminTab === tab ? 'active' : ''}" data-admin-tab="${tab}">${tab === 'Orders' ? 'Orders · ઓર્ડર' : 'Settings · સેટિંગ'}</button>`
+  const tabs = [
+    { id: 'Orders', label: 'Orders · ઓર્ડર' },
+    { id: 'Stock', label: 'Stock · સ્ટોક' },
+    { id: 'Settings', label: 'Settings · સેટિંગ' }
+  ];
+  const tabButtons = tabs.map(({ id, label }) =>
+    `<button class="${adminTab === id ? 'active' : ''}" data-admin-tab="${id}">${label}</button>`
   ).join('');
-  const body = adminTab === 'Orders' ? renderOrders() : renderSettings();
+  const body = adminTab === 'Orders' ? renderOrders() : adminTab === 'Stock' ? renderStock() : renderSettings();
   openDrawer(`<span class="eyebrow">PRIVATE STORE PANEL · ખાનગી સંચાલન</span><h2 id="drawer-title">Store admin</h2><p class="drawer-subtitle">Visible only after admin sign-in · એડમિન પ્રવેશ પછી જ દેખાય</p><nav class="admin-nav">${tabButtons}</nav>${body}<button class="secondary-button" id="admin-signout">Sign out · બહાર નીકળો</button>`);
+}
+function renderStock() {
+  const rows = PRODUCTS.map((item) => `
+    <label class="stock-row" for="stock-${item.id}">
+      <span class="stock-product"><strong>${item.name}</strong><small>${item.gu} · ${item.unit} per item</small></span>
+      <input class="field stock-input" id="stock-${item.id}" name="${item.id}" type="number" min="0" max="99999" step="1" required value="${state.stock[item.id] || 0}" aria-label="${item.name} stock count">
+    </label>`).join('');
+  return `<p class="hint">Set available sellable packs or units for each product. New orders reduce stock automatically. · દરેક વસ્તુનો ઉપલબ્ધ સ્ટોક સેટ કરો; નવા ઓર્ડરથી સ્ટોક ઘટશે.</p><form id="stock-form"><div class="stock-list">${rows}</div><button class="full-button" type="submit">Save stock · સ્ટોક સાચવો</button></form>`;
 }
 function renderOrders() {
   if (!state.orders.length) return '<p class="empty-state">No orders yet · હજી કોઈ ઓર્ડર નથી</p>';
@@ -159,8 +191,12 @@ document.addEventListener('click', (event) => {
   const adminTabButton = target.closest('[data-admin-tab]');
   if (add) {
     const id = add.dataset.add;
-    state.cart[id] = (state.cart[id] || 0) + 1;
-    saveState(); renderCount(); toast(`${product(id).name} added · કાર્ટમાં ઉમેર્યું`);
+    if ((state.cart[id] || 0) >= (state.stock[id] || 0)) {
+      toast('No more stock available · વધુ સ્ટોક ઉપલબ્ધ નથી');
+    } else {
+      state.cart[id] = (state.cart[id] || 0) + 1;
+      saveState(); renderCount(); renderProducts(); toast(`${product(id).name} added · કાર્ટમાં ઉમેર્યું`);
+    }
   }
   if (category) {
     activeCategory = category.dataset.category;
@@ -168,7 +204,12 @@ document.addEventListener('click', (event) => {
   }
   if (quantity) {
     const id = quantity.dataset.qty;
-    state.cart[id] = (state.cart[id] || 0) + Number(quantity.dataset.delta);
+    const nextQuantity = (state.cart[id] || 0) + Number(quantity.dataset.delta);
+    if (nextQuantity > (state.stock[id] || 0)) {
+      toast('No more stock available · વધુ સ્ટોક ઉપલબ્ધ નથી');
+      return;
+    }
+    state.cart[id] = nextQuantity;
     if (state.cart[id] <= 0) delete state.cart[id];
     saveState(); renderCount(); renderCart();
   }
@@ -205,6 +246,12 @@ document.querySelector('#drawer-content').addEventListener('submit', async (even
     adminTab = 'Orders'; renderAdmin(); return;
   }
   if (form.id === 'checkout-form') {
+    const unavailable = Object.entries(state.cart).find(([id, qty]) => qty > (state.stock[id] || 0));
+    if (unavailable) {
+      toast(`${product(unavailable[0]).name} is no longer available · આ વસ્તુનો સ્ટોક ઉપલબ્ધ નથી`);
+      renderCart();
+      return;
+    }
     const values = new FormData(form);
     const order = {
       id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
@@ -214,9 +261,30 @@ document.querySelector('#drawer-content').addEventListener('submit', async (even
       items: Object.entries(state.cart).map(([id, qty]) => ({ ...product(id), qty }))
     };
     state.orders.unshift(order);
+    for (const line of order.items) state.stock[line.id] -= line.qty;
     state.cart = {};
     locationLink = '';
-    saveState(); renderCount(); renderSuccess(); return;
+    saveState(); renderCount(); renderProducts(); renderSuccess(); return;
+  }
+  if (form.id === 'stock-form') {
+    const updatedStock = {};
+    for (const item of PRODUCTS) {
+      const value = Number(form.querySelector(`[name="${item.id}"]`).value);
+      if (!Number.isInteger(value) || value < 0 || value > 99999) {
+        toast('Enter a stock count from 0 to 99,999 · ૦ થી ૯૯,૯૯૯ વચ્ચે સ્ટોક લખો');
+        return;
+      }
+      updatedStock[item.id] = value;
+    }
+    state.stock = updatedStock;
+    for (const [id, quantity] of Object.entries(state.cart)) {
+      if (quantity > state.stock[id]) {
+        if (state.stock[id] === 0) delete state.cart[id];
+        else state.cart[id] = state.stock[id];
+      }
+    }
+    saveState(); renderCount(); renderProducts(); renderAdmin(); toast('Stock saved · સ્ટોક સાચવ્યો');
+    return;
   }
   if (form.id === 'settings-form') {
     const submit = form.querySelector('button[type="submit"]');
@@ -235,6 +303,12 @@ document.querySelector('#drawer-content').addEventListener('submit', async (even
     } finally {
       submit.disabled = false;
     }
+  }
+});
+document.querySelector('#drawer-content').addEventListener('change', (event) => {
+  if (event.target.id === 'payment-method') {
+    const paymentInfo = document.querySelector('#upi-payment');
+    if (paymentInfo) paymentInfo.hidden = event.target.value !== 'UPI at delivery';
   }
 });
 
