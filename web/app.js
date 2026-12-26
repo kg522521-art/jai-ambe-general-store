@@ -17,12 +17,14 @@ const defaults = {
   logo: '',
   qr: '',
   storeName: 'Jai Ambe',
-  stock: Object.fromEntries(PRODUCTS.map((item) => [item.id, 20]))
+  stock: Object.fromEntries(PRODUCTS.map((item) => [item.id, 20])),
+  productImages: {}
 };
 let state = loadState();
 let activeCategory = 'All';
 let adminTab = 'Orders';
 let locationLink = '';
+let pendingDeleteOrderId = null;
 
 function loadState() {
   try {
@@ -30,7 +32,8 @@ function loadState() {
     return {
       ...defaults,
       ...saved,
-      stock: { ...defaults.stock, ...saved.stock }
+      stock: { ...defaults.stock, ...saved.stock },
+      productImages: { ...defaults.productImages, ...saved.productImages }
     };
   } catch (error) {
     console.error('Could not load saved store data', error);
@@ -72,7 +75,7 @@ function renderProducts() {
   );
   document.querySelector('#product-grid').innerHTML = filtered.length ? filtered.map((item) => `
     <article class="product-card">
-      <div class="product-image"><span class="product-badge">${(state.stock[item.id] || 0) > 0 ? item.badge : 'OUT OF STOCK'}</span>${item.emoji}</div>
+      <div class="product-image"><span class="product-badge">${(state.stock[item.id] || 0) > 0 ? item.badge : 'OUT OF STOCK'}</span>${state.productImages[item.id] ? `<img class="product-photo" src="${state.productImages[item.id]}" alt="${escapeHtml(item.name)}">` : item.emoji}</div>
       <div class="product-info"><div><h3>${item.name}</h3><p>${item.gu} · ${item.unit}</p></div><span class="price">${money(item.price)}</span></div>
       <p class="product-stock">${state.stock[item.id] || 0} available · ઉપલબ્ધ</p>
       <button class="add-button" data-add="${item.id}" ${(state.stock[item.id] || 0) <= (state.cart[item.id] || 0) ? 'disabled' : ''}>${(state.stock[item.id] || 0) < 1 ? 'Out of stock · સ્ટોક નથી' : (state.stock[item.id] || 0) <= (state.cart[item.id] || 0) ? 'Maximum in cart · કાર્ટમાં મર્યાદા' : 'Add to cart · કાર્ટમાં ઉમેરો'}</button>
@@ -131,20 +134,24 @@ function renderAdmin() {
 }
 function renderStock() {
   const rows = PRODUCTS.map((item) => `
-    <label class="stock-row" for="stock-${item.id}">
-      <span class="stock-product"><strong>${item.name}</strong><small>${item.gu} · ${item.unit} per item</small></span>
-      <input class="field stock-input" id="stock-${item.id}" name="${item.id}" type="number" min="0" max="99999" step="1" required value="${state.stock[item.id] || 0}" aria-label="${item.name} stock count">
-    </label>`).join('');
-  return `<p class="hint">Set available sellable packs or units for each product. New orders reduce stock automatically. · દરેક વસ્તુનો ઉપલબ્ધ સ્ટોક સેટ કરો; નવા ઓર્ડરથી સ્ટોક ઘટશે.</p><form id="stock-form"><div class="stock-list">${rows}</div><button class="full-button" type="submit">Save stock · સ્ટોક સાચવો</button></form>`;
+    <div class="stock-row">
+      <div class="stock-product"><strong>${item.name}</strong><small>${item.gu} · ${item.unit} per item</small><label class="stock-image-label" for="stock-image-${item.id}">${state.productImages[item.id] ? 'Replace product image · ફોટો બદલો' : 'Add product image · ફોટો ઉમેરો'}</label><input class="stock-image-input" id="stock-image-${item.id}" name="image-${item.id}" type="file" accept="image/*" aria-label="Upload ${item.name} image">${state.productImages[item.id] ? `<button class="remove-image-button" type="button" data-remove-product-image="${item.id}">Remove image · ફોટો કાઢો</button>` : ''}</div>
+      <span class="stock-controls"><button class="stock-step" type="button" data-stock-step="-1" data-stock-id="${item.id}" aria-label="Remove one ${item.name} from stock">−</button><input class="field stock-input" id="stock-${item.id}" name="${item.id}" type="number" min="0" max="99999" step="1" required value="${state.stock[item.id] || 0}" aria-label="${item.name} stock count"><button class="stock-step" type="button" data-stock-step="1" data-stock-id="${item.id}" aria-label="Add one ${item.name} to stock">+</button></span>
+    </div>`).join('');
+  return `<p class="hint">Use +/− to adjust available packs, or upload a photo for each product. New orders reduce stock automatically. · +/− વડે સ્ટોક બદલો અથવા વસ્તુનો ફોટો ઉમેરો; નવા ઓર્ડરથી સ્ટોક ઘટશે.</p><form id="stock-form"><div class="stock-list">${rows}</div><button class="full-button" type="submit">Save stock and images · સ્ટોક અને ફોટા સાચવો</button></form>`;
 }
 function renderOrders() {
   if (!state.orders.length) return '<p class="empty-state">No orders yet · હજી કોઈ ઓર્ડર નથી</p>';
-  return state.orders.map((order) => `<article class="order-card"><strong>${escapeHtml(order.name)} · ${money(order.total)}</strong><p>${escapeHtml(order.phone)}<br>${escapeHtml(order.address)}</p><p>${order.items.map((line) => `${line.qty} × ${escapeHtml(line.name)}`).join('<br>')}<br>Payment: ${escapeHtml(order.payment)} · ${escapeHtml(new Date(order.createdAt).toLocaleString())}</p>${order.location ? `<a class="location-link" target="_blank" rel="noopener noreferrer" href="${escapeHtml(order.location)}">Open customer location · ગ્રાહકનું સ્થળ જુઓ ↗</a>` : '<p class="hint">No location shared · સ્થળ ઉમેર્યું નથી</p>'}</article>`).join('');
+  return state.orders.map((order) => {
+    const items = Array.isArray(order.items) ? order.items : [];
+    const deleting = pendingDeleteOrderId === order.id;
+    return `<article class="order-card"><strong>${escapeHtml(order.name)} · ${money(order.total)}</strong><p>${escapeHtml(order.phone)}<br>${escapeHtml(order.address)}</p><p>${items.map((line) => `${line.qty} × ${escapeHtml(line.name)}`).join('<br>')}<br>Payment: ${escapeHtml(order.payment)} · ${escapeHtml(new Date(order.createdAt).toLocaleString())}</p>${order.location ? `<a class="location-link" target="_blank" rel="noopener noreferrer" href="${escapeHtml(order.location)}">Open customer location · ગ્રાહકનું સ્થળ જુઓ ↗</a>` : '<p class="hint">No location shared · સ્થળ ઉમેર્યું નથી</p>'}${deleting ? '<p class="delete-confirm">Delete this order and return its items to stock? · ઓર્ડર કાઢી વસ્તુઓનો સ્ટોક પાછો ઉમેરવો?</p><div class="order-actions"><button class="delete-button" data-confirm-delete-order="' + escapeHtml(order.id) + '">Delete order · ઓર્ડર કાઢો</button><button class="secondary-button" data-cancel-delete-order>Keep order · રાખો</button></div>' : '<button class="delete-button" data-delete-order="' + escapeHtml(order.id) + '">Delete order · ઓર્ડર કાઢો</button>'}</article>`;
+  }).join('');
 }
 function renderSettings() {
   return `<form id="settings-form">
     <label for="store-name-setting">Store name · દુકાનનું નામ</label><input class="field" id="store-name-setting" value="${escapeHtml(state.storeName)}" maxlength="40">
-    <label for="logo-upload">Store logo · દુકાનનો લોગો</label><input class="field" type="file" id="logo-upload" accept="image/*"><p class="hint">Choose a square image for best results. · ચોરસ ફોટો પસંદ કરો.</p>
+    <label for="logo-upload">Store logo · દુકાનનો લોગો</label>${state.logo ? `<img class="admin-logo-preview" src="${state.logo}" alt="Current store logo"><button class="secondary-button" id="remove-logo" type="button">Remove current logo · હાલનો લોગો કાઢો</button>` : '<p class="hint">No custom logo set. · પોતાનો લોગો મૂક્યો નથી.</p>'}<input class="field" type="file" id="logo-upload" accept="image/*"><p class="hint">Choose a square image to add or replace your logo. · લોગો ઉમેરવા કે બદલવા ચોરસ ફોટો પસંદ કરો.</p>
     <label for="qr-upload">UPI QR code · UPI ક્યુઆર કોડ</label><input class="field" type="file" id="qr-upload" accept="image/*"><p class="hint">Shown to customers at checkout. · ચેકઆઉટ વખતે ગ્રાહકને દેખાશે.</p>
     <label for="new-admin-pin">Change admin password · એડમિન પાસવર્ડ બદલો</label><input class="field" type="password" id="new-admin-pin" minlength="4" maxlength="64" autocomplete="new-password" placeholder="At least 4 characters">
     <button class="full-button" type="submit">Save settings · સેટિંગ સાચવો</button>
@@ -189,6 +196,52 @@ document.addEventListener('click', (event) => {
   const category = target.closest('[data-category]');
   const quantity = target.closest('[data-qty]');
   const adminTabButton = target.closest('[data-admin-tab]');
+  const stockStep = target.closest('[data-stock-step]');
+  const deleteOrder = target.closest('[data-delete-order]');
+  const confirmDeleteOrder = target.closest('[data-confirm-delete-order]');
+  if (stockStep) {
+    const input = document.querySelector(`#stock-${CSS.escape(stockStep.dataset.stockId)}`);
+    if (input) input.value = Math.max(0, Math.min(99999, Number(input.value || 0) + Number(stockStep.dataset.stockStep)));
+  }
+  if (deleteOrder) {
+    pendingDeleteOrderId = deleteOrder.dataset.deleteOrder;
+    renderAdmin();
+  }
+  if (target.closest('[data-cancel-delete-order]')) {
+    pendingDeleteOrderId = null;
+    renderAdmin();
+  }
+  if (confirmDeleteOrder) {
+    const order = state.orders.find((item) => item.id === confirmDeleteOrder.dataset.confirmDeleteOrder);
+    if (order) {
+      for (const line of (Array.isArray(order.items) ? order.items : [])) {
+        if (product(line.id) && Number.isInteger(line.qty) && line.qty > 0) {
+          state.stock[line.id] = Math.min(99999, (state.stock[line.id] || 0) + line.qty);
+        }
+      }
+      state.orders = state.orders.filter((item) => item.id !== order.id);
+      saveState();
+      renderProducts();
+      toast('Order deleted and stock returned · ઓર્ડર કાઢ્યો અને સ્ટોક પાછો ઉમેર્યો');
+    }
+    pendingDeleteOrderId = null;
+    renderAdmin();
+  }
+  if (target.closest('#remove-logo')) {
+    state.logo = '';
+    saveState();
+    renderBrand();
+    renderAdmin();
+    toast('Store logo removed · દુકાનનો લોગો કાઢ્યો');
+  }
+  const removeProductImage = target.closest('[data-remove-product-image]');
+  if (removeProductImage) {
+    delete state.productImages[removeProductImage.dataset.removeProductImage];
+    saveState();
+    renderProducts();
+    renderAdmin();
+    toast('Product image removed · વસ્તુનો ફોટો કાઢ્યો');
+  }
   if (add) {
     const id = add.dataset.add;
     if ((state.cart[id] || 0) >= (state.stock[id] || 0)) {
@@ -276,7 +329,18 @@ document.querySelector('#drawer-content').addEventListener('submit', async (even
       }
       updatedStock[item.id] = value;
     }
+    const uploadedImages = {};
+    try {
+      for (const item of PRODUCTS) {
+        const file = form.querySelector(`[name="image-${item.id}"]`).files[0];
+        if (file) uploadedImages[item.id] = await readImage(file);
+      }
+    } catch (error) {
+      toast(error.message);
+      return;
+    }
     state.stock = updatedStock;
+    state.productImages = { ...state.productImages, ...uploadedImages };
     for (const [id, quantity] of Object.entries(state.cart)) {
       if (quantity > state.stock[id]) {
         if (state.stock[id] === 0) delete state.cart[id];

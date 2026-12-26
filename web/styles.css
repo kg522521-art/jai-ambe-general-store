@@ -54,6 +54,7 @@ h2 { margin: 8px 0 2px; font: 500 37px Georgia, serif; color: var(--green); lett
 .product-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
 .product-card { min-width: 0; }
 .product-image { height: 175px; display: grid; place-items: center; position: relative; border-radius: 4px; background: #f5f4ee; font-size: 66px; }
+.product-photo { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
 .product-badge { position: absolute; top: 11px; left: 11px; padding: 4px 7px; border-radius: 2px; background: white; color: var(--green); font-size: 8px; font-weight: 700; letter-spacing: .7px; }
 .product-info { display: flex; justify-content: space-between; align-items: start; gap: 8px; padding-top: 11px; }
 .product-info h3 { color: var(--green); margin: 0 0 2px; font-size: 13px; font-weight: 600; }
@@ -99,14 +100,26 @@ textarea.field { resize: vertical; min-height: 70px; }
 .admin-nav button.active { border-color: var(--green); background: var(--green); color: white; }
 .stock-list { margin-top: 14px; }
 .stock-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0 !important; margin: 0 !important; border-bottom: 1px solid var(--line); }
+.stock-product { flex: 1; }
 .stock-product strong, .stock-product small { display: block; }
 .stock-product strong { color: var(--green); font-size: 11px; }
 .stock-product small { color: var(--muted); font-size: 9px; font-weight: 400; margin-top: 2px; }
+.stock-image-label { display: inline-block; margin: 6px 7px 0 0 !important; color: var(--green) !important; text-decoration: underline; cursor: pointer; }
+.stock-image-input { display: block; max-width: 185px; margin-top: 4px; font-size: 9px; }
+.remove-image-button { border: 0; padding: 0; background: none; color: #a33c2b; font-size: 9px; text-decoration: underline; }
+.stock-controls { display: flex; align-items: center; gap: 5px; }
 .stock-input { width: 88px; padding: 8px; text-align: center; }
+.stock-step { width: 29px; height: 29px; border: 1px solid var(--line); border-radius: 50%; background: white; color: var(--green); font-size: 17px; }
+.stock-step:hover { border-color: var(--green); background: var(--green-soft); }
 .order-card { border: 1px solid var(--line); border-radius: 3px; padding: 13px; margin: 10px 0; }
 .order-card strong { color: var(--green); font-size: 12px; }
 .order-card p { margin: 6px 0; color: #69736b; font-size: 10px; }
 .order-card .hint { margin-bottom: 0; }
+.order-actions { display: flex; gap: 8px; }
+.delete-button { border: 1px solid #e5b9ad; border-radius: 3px; background: white; color: #a33c2b; padding: 8px 10px; font-size: 10px; font-weight: 600; }
+.delete-button:hover { background: #fff2ef; }
+.delete-confirm { color: #a33c2b !important; font-weight: 600; }
+.admin-logo-preview { display: block; width: 70px; height: 70px; margin: 7px 0; border: 1px solid var(--line); border-radius: 50%; object-fit: cover; }
 .qr-preview { max-width: 140px; max-height: 140px; display: block; margin: 12px 0; object-fit: contain; border: 1px solid var(--line); }
 #upi-payment[hidden] { display: none; }
 .success-mark { width: 64px; height: 64px; display: grid; place-items: center; margin: 22px 0; border-radius: 50%; background: var(--green-soft); color: var(--green); font-size: 30px; }

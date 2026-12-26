@@ -8,7 +8,7 @@ After the first GitHub Actions deployment finishes, open:
 
 **https://kg522521-art.github.io/jai-ambe-general-store/**
 
-The preview is a responsive storefront with sample grocery products, cart, checkout, optional location sharing, and an admin panel. Hold the round store logo for about one second to open admin sign-in. The first visit lets you create an admin password; use **Stock** to edit available packages and **Settings** to change the password, store logo, or UPI QR image. Orders automatically reduce local stock, and customers cannot add more than the available quantity.
+The preview is a responsive storefront with sample grocery products, cart, checkout, optional location sharing, and an admin panel. Hold the round store logo for about one second to open admin sign-in. The first visit lets you create an admin password; use **Stock** to add or remove available packages and upload or remove product images, and **Settings** to change the password, add or replace the store logo, or set the UPI QR image. Orders automatically reduce local stock, and customers cannot add more than the available quantity. Admins can delete an order; deleting returns its items to stock.
 
 ## Android source project
 
